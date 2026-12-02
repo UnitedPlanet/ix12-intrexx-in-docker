@@ -11,9 +11,23 @@ CACERTS_PATH=/tmp/admin-api/cfg/${CACERTS_FILE}
 
 ADMIN_API_YAML="/opt/intrexx/admin-api/cfg/admin-api.yaml"
 
+# Compose supplies the portal login password independently of Intrexx portal creation.
+# Keep direct environment configuration working for existing standalone containers.
+if [ -f /run/secrets/portal-admin-password ]; then
+    PORTAL_ADMIN_PW="$(cat /run/secrets/portal-admin-password)"
+fi
+
 if [ "${PORTAL_ADMIN_PW}" = "NONE" ]; then
     export PORTAL_ADMIN_PW=""
 fi
+
+# Escape the password for the double-quoted YAML value in the template.
+PORTAL_ADMIN_PW=${PORTAL_ADMIN_PW//\\/\\\\}
+PORTAL_ADMIN_PW=${PORTAL_ADMIN_PW//\"/\\\"}
+PORTAL_ADMIN_PW=${PORTAL_ADMIN_PW//$'\n'/\\n}
+PORTAL_ADMIN_PW=${PORTAL_ADMIN_PW//$'\r'/\\r}
+PORTAL_ADMIN_PW=${PORTAL_ADMIN_PW//$'\t'/\\t}
+export PORTAL_ADMIN_PW
 
 envsubst < ${ADMIN_API_YAML}.template > ${ADMIN_API_YAML}
 

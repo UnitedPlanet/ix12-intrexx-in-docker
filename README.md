@@ -18,9 +18,11 @@ The Intrexx Server deployment behaves as follows:
 
 # Table of Contents
 
+- [Prerequisites](#prerequisites)
 - [Quick Start](#quick-start)
 - [Access](#access)
 - [Repository structure](#repository-structure)
+- [Local customizations and Git](#local-customizations-and-git)
 - [Intrexx version](#intrexx-version)
 - [Third-Party Component Versions](#third-party-component-versions)
 - [Rootful vs Rootless](#rootful-vs-rootless)
@@ -33,6 +35,18 @@ The Intrexx Server deployment behaves as follows:
 - [Cleanup](#docker-disk-usage--cleanup)
 - [Updates and Migrations](#updates-and-migrations)
 
+# Prerequisites
+
+Docker Engine and **Docker Compose 2.20.0 or later** (`docker compose`) are required for the supplied setup, which uses [`include`](https://docs.docker.com/reference/compose-file/include/).
+
+**Docker Compose 2.24.4 or later** is required only when using the optional override example under [Secret files](#secret-files), which uses [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value).
+
+Check your installed Compose version with:
+
+```bash
+docker compose version
+```
+
 # Quick Start
 
 ## 1. Create configuration
@@ -42,7 +56,17 @@ cp compose.yaml.example compose.yaml
 cp .env.example .env
 ```
 
-## 2. Build the image
+## 2. Set administrator password
+
+For Intrexx 12.3.0 and above, set your initial administrator password in `.env` (at least 12 characters for the blank template):
+
+```env
+IX_ADMIN_PASSWORD='PleaseProvideASecurePassword'
+```
+
+Keep the supplied `IX_ADMIN_GUID` and `IX_ADMIN_PASSWORD_ENABLED` values for the blank template. Intrexx 12.2.0 and below retains the previous empty initial password. For an imported portal, see [Portal import](#portal-import); for a password file, see [Secret files](#secret-files).
+
+## 3. Build the image
 
 The Intrexx image must be built locally:
 
@@ -52,7 +76,7 @@ docker compose build intrexx
 The built image is tagged as follows: `intrexx:${IX_VERSION}-${INTREXX_TARGET}`
 
 
-## 3. Start the deployment
+## 4. Start the deployment
 Without any further configuration, you can now start an Intrexx standalone deployment with an empty Intrexx portal. For additional configuration options, see below.
 
 ```bash
@@ -110,12 +134,65 @@ Here's a quick overview of the available compose files. For more details, see th
 ### Additional configuration
 Many things can be controlled using environment variables. For a complete list of available variables, see [Environment variables](#environment-variables) and `.env.example`.
 
+### Secret files
+
+By default, Compose reads the initial portal password from `IX_ADMIN_PASSWORD` and the Admin API's portal login password from `PORTAL_ADMIN_PW`. To supply files instead, create your own `compose.secrets.yaml` next to `compose.base.yaml`:
+
+```yaml
+secrets:
+  ix-admin-password: !override
+    file: ${IX_ADMIN_PASSWORD_FILE:?Set IX_ADMIN_PASSWORD_FILE in .env}
+  # Include this entry only when compose.admin-api.yaml is enabled.
+  portal-admin-password: !override
+    file: ${PORTAL_ADMIN_PASSWORD_FILE:?Set PORTAL_ADMIN_PASSWORD_FILE in .env}
+```
+
+Keep only the entries you want to override. `!override` replaces the environment-based secret definition; `:?` requires a non-empty path. Set the corresponding paths in `.env` and create the files with plain text passwords:
+
+```env
+IX_ADMIN_PASSWORD_FILE=./runtime/intrexx/admin-password.txt
+PORTAL_ADMIN_PASSWORD_FILE=./runtime/admin-api/portal-admin-password.txt
+```
+
+Add your override last in the same include's `path` list in `compose.yaml`, keeping your other enabled files:
+
+```yaml
+include:
+  - path:
+      - compose.base.yaml
+      # - compose.admin-api.yaml
+      - compose.secrets.yaml
+```
+
+File sources replace the corresponding password environment variables. `IX_ADMIN_PASSWORD_ENABLED` still controls initial password assignment; the Admin API always needs the current password of its portal user. For an empty portal password, put `NONE` in the Admin API password file. Trailing newlines are removed when that file is read.
+
+Relative paths are resolved from the directory containing `compose.base.yaml`. Keep password files out of version control; see [Local customizations and Git](#local-customizations-and-git). Overrides apply to existing secrets, not ordinary password environment variables.
+
 ## Meaning of the directories
 The `docker` directory contains Docker-specific build resources for the respective service.
 
 The `services` directory contains service-specific build resources.
 
 The `runtime` directory contains service-specific runtime resources.
+
+# Local customizations and Git
+
+To keep custom overrides, scripts, or password files local, add their paths to Git's local exclude file. These rules are not committed and do not change the shared `.gitignore`. Find the file with:
+
+```bash
+git rev-parse --git-path info/exclude
+```
+
+In a regular checkout this is `.git/info/exclude`. It uses `.gitignore` syntax; add only the paths you use:
+
+```gitignore
+/compose.custom.yaml
+/compose.secrets.yaml
+/runtime/intrexx/admin-password.txt
+/runtime/admin-api/portal-admin-password.txt
+```
+
+Rules affect only untracked files. Files later versioned at the same paths are tracked normally. Ignore rules do not protect secrets or hide changes to tracked files, and `git add -f` can bypass them.
 
 # Intrexx version
 The environment variable `IX_VERSION` defines which Intrexx version will be installed into the Docker image during the build.
@@ -238,6 +315,39 @@ IX_PORTAL_ZIP_NAME=myportal.zip
 > [!WARNING]
 > The export must be from an Intrexx installation with the same operating mode (standalone/distributed) as the deployment into which it is to be imported.
 
+## For Intrexx 12.3.0 and above
+
+### Importing a portal from a template
+
+When importing a portal from a template, you can set the required password by looking up the template's `portal-builder.yaml` in the export's base directory. The `portal-builder.yaml` contains a GUID denoting the user for which a password has to be set plus the minimum password length:
+
+```yaml
+passwordRequired:
+  userName: Administrator
+  userGuid: 7312F993D0DA4CECCA9AE5A9D865BE142DE413EA
+  passwordLength: 12
+```
+
+The user GUID and the password can be placed in the `IX_ADMIN_GUID` and `IX_ADMIN_PASSWORD` variables in the `.env` file as follows:
+
+```env
+IX_ADMIN_PASSWORD=PleaseProvideASecurePassword
+IX_ADMIN_GUID=7312F993D0DA4CECCA9AE5A9D865BE142DE413EA
+IX_ADMIN_PASSWORD_ENABLED=true
+```
+
+For a password file, use the override described under [Secret files](#secret-files).
+
+### Importing a regular portal export
+
+For a regular portal export, preserve its existing password by setting the following in `.env`:
+
+```env
+IX_ADMIN_PASSWORD_ENABLED=false
+```
+
+`IX_ADMIN_PASSWORD` and `IX_ADMIN_GUID` are ignored during import. If you enable the Admin API, set `PORTAL_ADMIN_PW` to the existing portal user password.
+
 # Data storage
 
 Docker Compose automatically prefixes volume names with the project name (directory name):
@@ -322,10 +432,15 @@ docker compose build admin-api
 Before the service can be started, further configuration is required. First the host port of the API and the connection to the portal to be managed must be defined. In addition either a Java keystore containing a valid certificate for the host must be provided under `./runtime/admin-api/cfg`. The name of the file and the corresponding password must be specified via `CUSTOM_CACERTS_FILE` and `CUSTOM_CACERTS_PW`.
 Alternatively, a self-signed certificate can be generated at startup. To do this, the corresponding subject alternative names must be specified via `CACERTS_SAN_LIST`.
 
+Set `PORTAL_ADMIN_PW` to the current password of `PORTAL_ADMIN_USER` in the portal. For a new template portal, use the initial password; for an imported portal, use its existing password. This is independent of `IX_ADMIN_PASSWORD_ENABLED`. Use `NONE` for an empty password. The Admin API's own user password is configured separately with `IAA_PW`.
+
+Compose supplies the portal login password through its own secret. For a file source, see [Secret files](#secret-files). Standalone containers still accept `PORTAL_ADMIN_PW` directly; a mounted secret takes precedence.
+
 Example `.env` configuration (see full list of variables in [Environment variables](#administration-api-runtime)):
 ```.env
 ADMIN_API_HOST_PORT=4242
 PORTAL_API_PORT=8101
+PORTAL_ADMIN_PW=PleaseProvideASecurePassword
 
 # either
 # CUSTOM_CACERTS_FILE=cacerts
@@ -360,20 +475,23 @@ All of the following environment variables can be defined in the `.env` file. Th
 
 ### Intrexx runtime
 
-| Variable                    | Description                           | Default                  | Notes                             |
-| --------------------------- | ------------------------------------- | ------------------------ | --------------------------------- |
-| `IX_PORTAL_NAME`            | Name of the portal                    | `portal`                 |                                   |
-| `IX_DB_NAME`                | Database name                         | `ixportal`               |                                   |
-| `IX_DB_CREATE`              | Create database                       | `true`                   |                                   |
-| `IX_PORTAL_BASE_URL`        | Base URL of the portal                | `http://localhost:1337/` | Changes in distributed mode       |
-| `IX_PORTAL_DIR_HOST`        | Host path for portal directory        | -                        | Only used with bind mount setup   |
-| `IX_PORTAL_ZIP_NAME`        | Custom portal ZIP file to be imported | -                        | Must exist in import directory    |
-| `IX_WEBCONNECTOR_HOST_PORT` | Web connector publish host port       | `1337`                   | Differs in distributed mode       |
-| `IX_REST_HOST_PORT`         | REST API publish host port            | `8101`                   | Differs in distributed mode       |
-| `IX_ODATA_HOST_PORT`        | OData publish host port               | `9090`                   | Differs in distributed mode       |
-| `IX_DEPLOY_MODE`            | Deployment mode                       | `global`                 | `replicated` in distributed mode  |
-| `IX_DEPLOY_REPLICATIONS`    | Number of replicas                    | `1`                      | Required in distributed mode      |
-| `IX_DISTRIBUTED_NODELIST`   | List of cluster nodes                 | -                        | Required for distributed mode     |
+| Variable                    | Description                               | Default                                    | Notes                                                               |
+| --------------------------- | ----------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------- |
+| `IX_PORTAL_NAME`            | Name of the portal                        | `portal`                                   |                                                                     |
+| `IX_DB_NAME`                | Database name                             | `ixportal`                                 |                                                                     |
+| `IX_DB_CREATE`              | Create database                           | `true`                                     |                                                                     |
+| `IX_PORTAL_BASE_URL`        | Base URL of the portal                    | `http://localhost:1337/`                   | Changes in distributed mode                                         |
+| `IX_PORTAL_DIR_HOST`        | Host path for portal directory            | -                                          | Only used with bind mount setup                                     |
+| `IX_PORTAL_ZIP_NAME`        | Custom portal ZIP file to be imported     | -                                          | Must exist in import directory                                      |
+| `IX_ADMIN_PASSWORD`         | Administrator password                    | `PleaseProvideASecurePassword`             | Only for Intrexx 12.3.0 and above                                   |
+| `IX_ADMIN_GUID`             | User GUID to set the password for         | `7312F993D0DA4CECCA9AE5A9D865BE142DE413EA` | User must exist in the template                                     |
+| `IX_ADMIN_PASSWORD_ENABLED` | Enable setting the administrator password | `true`                                     | Must be set to `true` to use `IX_ADMIN_PASSWORD` or the secret file |
+| `IX_WEBCONNECTOR_HOST_PORT` | Web connector publish host port           | `1337`                                     | Differs in distributed mode                                         |
+| `IX_REST_HOST_PORT`         | REST API publish host port                | `8101`                                     | Differs in distributed mode                                         |
+| `IX_ODATA_HOST_PORT`        | OData publish host port                   | `9090`                                     | Differs in distributed mode                                         |
+| `IX_DEPLOY_MODE`            | Deployment mode                           | `global`                                   | `replicated` in distributed mode                                    |
+| `IX_DEPLOY_REPLICATIONS`    | Number of replicas                        | `1`                                        | Required in distributed mode                                        |
+| `IX_DISTRIBUTED_NODELIST`   | List of cluster nodes                     | -                                          | Required for distributed mode                                       |
 
 ### PostgreSQL
 
@@ -417,7 +535,7 @@ All of the following environment variables can be defined in the `.env` file. Th
 | `PORTAL_NAME`         | The name of the portal to administer.                        | `${IX_PORTAL_NAME}` | Defaults value is `portal`                                    |
 | `PORTAL_API_SCHEME`   | Scheme the Admin API uses to connect to the portal.          | `http`              |                                                               |
 | `PORTAL_ADMIN_USER`   | The portal's Administrator user name.                        | `Administrator`     |                                                               |
-| `PORTAL_ADMIN_PW`     | The password of the portal's Administrator user.             | `NONE`              | Use `NONE` for an empty password.                             |
+| `PORTAL_ADMIN_PW`     | Current password of the portal's Administrator user, supplied through the `portal-admin-password` secret. | - | Required with the Admin API unless a file override is used. Use `NONE` for an empty password; independent of `IX_ADMIN_PASSWORD_ENABLED`. |
 | `IAA_USER`            | Administrator user of the Intrexx Admin API.                 | `iaa-admin`         |                                                               |
 | `IAA_PW`              | Password of the Administrator user of the Intrexx Admin API. | `P4$$w0rD`          | Must be changed                                               |
 | `IAA_DEBUG_MODE`      | Debug mode                                                   | `false`             |                                                               |

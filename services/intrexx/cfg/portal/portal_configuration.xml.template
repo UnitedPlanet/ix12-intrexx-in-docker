@@ -5,6 +5,8 @@
 
 	<template path="${TEMPLATE_PATH}"/>
 
+    <adminUser guid="${IX_ADMIN_GUID}" passwordFile="/run/secrets/ix-admin-password" enabled="${IX_ADMIN_PASSWORD_ENABLED}"/>
+
 	<database type="postgresql"
 			  timezone="UTC"
 			  hostName="${DB_HOST}"

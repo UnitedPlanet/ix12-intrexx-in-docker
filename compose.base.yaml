@@ -51,7 +51,6 @@ services:
       solr-init:
         condition: service_completed_successfully
     environment: *solr-env
-    command: -c
     volumes:
      - solr-data:/var/solr
 
@@ -83,6 +82,10 @@ services:
       DB_CREATE: ${IX_DB_CREATE:-true}
       DB_USER: ${PG_USER}
       DB_PASSWORD: ${PG_PASSWORD}
+      IX_ADMIN_GUID: ${IX_ADMIN_GUID}
+      IX_ADMIN_PASSWORD_ENABLED: ${IX_ADMIN_PASSWORD_ENABLED:-false}
+    secrets:
+      - ix-admin-password
     command: "echo done"
     volumes:
       - portal-data:/opt/intrexx/org
@@ -127,6 +130,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 60
+
+secrets:
+  ix-admin-password:
+    environment: IX_ADMIN_PASSWORD
 
 volumes:
   portal-data:
