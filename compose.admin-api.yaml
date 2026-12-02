@@ -19,7 +19,6 @@ services:
       PORTAL_API_PORT: ${PORTAL_API_PORT}
       PORTAL_API_SCHEME: ${PORTAL_API_SCHEME:-https}
       PORTAL_ADMIN_USER: ${PORTAL_ADMIN_USER:-Administrator}
-      PORTAL_ADMIN_PW: ${PORTAL_ADMIN_PW:-NONE}
       IAA_USER: ${IAA_USER:-iaa-admin}
       IAA_PW: ${IAA_PW:-P4$$$$w0rD}
       IAA_DEBUG_MODE: ${IAA_DEBUG_MODE:-false}
@@ -29,11 +28,17 @@ services:
       IAA_SECRET: ${IAA_SECRET:-changeit}
       IAA_USE_SSL: ${IAA_USE_SSL:-true}
       IAA_LICENSE: ${IAA_LICENSE:-NONE}
+    secrets:
+      - portal-admin-password
     ports:
       - "${ADMIN_API_HOST_PORT}:4242"
     volumes:
       - admin-api-cfg:/opt/intrexx/admin-api/cfg
       - ./runtime/admin-api/cfg:/tmp/admin-api/cfg
+
+secrets:
+  portal-admin-password:
+    environment: PORTAL_ADMIN_PW
 
 volumes:
   admin-api-cfg:

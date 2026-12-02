@@ -21,10 +21,10 @@ create_portal() {
 
   if [ "$(id -u)" -eq 0 ]; then
       # rootful
-      /opt/intrexx/bin/linux/buildportal.sh -t --nostart --configFile="${PORTAL_CFG}"
+      /opt/intrexx/bin/linux/buildportal.sh -t --nostart --configFile "${PORTAL_CFG}"
   else
       # rootless
-      /opt/intrexx/bin/linux/buildportal.sh -t --noroot --nostart --disableHttpsRest --configFile="${PORTAL_CFG}"
+      /opt/intrexx/bin/linux/buildportal.sh -t --noroot --nostart --disableHttpsRest --configFile "${PORTAL_CFG}"
   fi
 
   # Copy configuration files to shared folder
@@ -106,6 +106,7 @@ fi
 # Clean sensitive env vars
 unset DB_PASSWORD
 unset SOLR_PASSWORD
+unset IX_ADMIN_GUID
 
 if [ "$#" -eq 0 ]; then
   # Start the portal
