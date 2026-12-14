@@ -20,4 +20,5 @@ services/intrexx/setup/*
 .idea
 .vscode
 .project
+.settings
 
